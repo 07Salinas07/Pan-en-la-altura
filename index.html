@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Fermentación del pan en la altura</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+:root{--bg:#F2F8FD;--fg:#12263F;--card:#FFFFFF;--line:#CFE1F2;--muted:#54708C;--acc:#1F5FBF;--acc2:#1B8CC2;--bad:#14357A;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0D1B2A;--fg:#E6F0FA;--card:#14283D;--line:#264361;--muted:#9DB6CF;--acc:#6FAAF2;--acc2:#62CBF0;--bad:#9DB4F7;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0D1B2A;--fg:#E6F0FA;--card:#14283D;--line:#264361;--muted:#9DB6CF;--acc:#6FAAF2;--acc2:#62CBF0;--bad:#9DB4F7;color-scheme:dark}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:860px;margin:0 auto;padding:16px}
+h1{font-size:1.4rem;margin:8px 0 2px}
+h2{font-size:1.1rem;margin:20px 0 8px}
+.sub{color:var(--muted);margin:0 0 12px;font-size:.92rem}
+nav{display:flex;gap:6px;overflow-x:auto;margin:12px 0;padding-bottom:4px}
+nav button{flex:none;border:1px solid var(--line);background:var(--card);color:var(--fg);padding:8px 14px;border-radius:999px;font:inherit;font-size:.92rem;cursor:pointer}
+nav button.on{background:var(--acc);color:#fff;border-color:var(--acc)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px}
+.ctl{display:grid;grid-template-columns:1fr;gap:10px}
+@media(min-width:620px){.ctl{grid-template-columns:1fr 1fr}}
+label{display:flex;justify-content:space-between;font-size:.9rem;color:var(--muted)}
+label b{color:var(--fg)}
+input[type=range]{width:100%;accent-color:var(--acc)}
+select{width:100%;padding:8px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--fg);font:inherit}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+@media(min-width:620px){.stats{grid-template-columns:repeat(4,1fr)}}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px 12px}
+.stat span{display:block;font-size:.78rem;color:var(--muted)}
+.stat strong{font-size:1.25rem}
+.chart{position:relative;height:260px}
+.verdict{border-left:5px solid var(--acc);padding:8px 12px;background:var(--card);border-radius:8px;margin:12px 0}
+.wrap{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:.88rem}
+th,td{border-bottom:1px solid var(--line);padding:6px 8px;text-align:right;white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+th{color:var(--muted);font-weight:600}
+button.go{background:#1F5FBF;color:#fff;border:0;border-radius:10px;padding:10px 16px;font:inherit;cursor:pointer;margin:6px 0}
+pre{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px;overflow-x:auto;font-size:.88rem;line-height:1.6}
+.hide{display:none}
+ul{padding-left:20px}
+</style>
+</head>
+<body>
+<main>
+<h1>🍞 Fermentación del pan en la altura</h1>
+<p class="sub">Modelo matemático con presión atmosférica, resuelto con métodos numéricos (Euler, Heun y Runge-Kutta 4).</p>
+<nav id="tabs">
+<button data-t="sim" class="on">Simulación</button><button data-t="alt">Altitudes</button><button data-t="met">Métodos numéricos</button><button data-t="mod">Modelo</button>
+</nav>
+
+<section id="sim">
+<div class="card ctl">
+<div><label>Altitud <b id="vAlt"></b></label><input type="range" id="alt" min="0" max="5000" step="50" value="3640"></div>
+<div><label>Temperatura de la masa <b id="vT"></b></label><input type="range" id="T" min="20" max="38" step="1" value="28"></div>
+<div><label>Azúcar fermentable <b id="vS"></b></label><input type="range" id="S0" min="2" max="10" step="0.5" value="6"></div>
+<div><label>Levadura inicial <b id="vY"></b></label><input type="range" id="y0" min="2" max="20" step="1" value="10"></div>
+</div>
+<div class="stats">
+<div class="stat"><span>Presión atmosférica</span><strong id="sP"></strong></div>
+<div class="stat"><span>Tiempo para duplicar</span><strong id="sD"></strong></div>
+<div class="stat"><span>Tiempo de colapso (×3)</span><strong id="sC"></strong></div>
+<div class="stat"><span>Volumen a las 8 h</span><strong id="sV"></strong></div>
+</div>
+<div class="verdict" id="verd"></div>
+<div class="card"><b>Volumen relativo de la masa V/V₀</b><div class="chart"><canvas id="c1"></canvas></div></div>
+<div class="card"><b>Levadura y azúcar (normalizados)</b><div class="chart"><canvas id="c2"></canvas></div></div>
+</section>
+
+<section id="altp" class="hide">
+<div class="card"><b>Mismo pan, distintas altitudes</b><p class="sub">Usa la temperatura, el azúcar y la levadura de la pestaña Simulación.</p>
+<div class="chart"><canvas id="c3"></canvas></div></div>
+<div class="card wrap"><table id="tAlt"></table></div>
+</section>
+
+<section id="met" class="hide">
+<div class="card"><b>Comparación de métodos</b><p class="sub">Paso de 30 min contra la solución de referencia (RK4 con paso de 0,1 min).</p>
+<div class="chart"><canvas id="c4"></canvas></div></div>
+<div class="card"><b>Error y orden de convergencia</b><p class="sub">Error en V/V₀ a las 3 h al reducir el paso a la mitad. El orden p = log₂(e<sub>h</sub> / e<sub>h/2</sub>).</p>
+<div class="wrap"><table id="tErr"></table></div></div>
+<div class="card"><b>Búsqueda del tiempo óptimo (bisección)</b><p id="bis" class="sub"></p></div>
+</section>
+
+<section id="mod" class="hide">
+<div class="card"><b>Ecuaciones</b>
+<pre>Presión (atmósfera estándar):
+P(h) = 101325 · (1 − 2,25577·10⁻⁵ · h)^5,25588   [Pa]
+
+Levadura y (fracción de la capacidad máxima):
+dy/dt = μ(T) · y · (1 − y) · S/(Ks + S)
+
+CO₂ producido n [mol]:
+dn/dt = β · y · S/(Ks + S)
+
+Azúcar S [g] (1 mol CO₂ consume 45 g de glucosa):
+dS/dt = −γ · dn/dt
+
+Temperatura:
+μ(T) = μmax · exp(−((T − 30)/9)²)
+
+Gas retenido (gas ideal, a la presión local P):
+V_gas = φ · n · R · T / P
+
+Volumen relativo de la masa:
+V/V₀ = 1 + V_gas / V₀</pre></div>
+<div class="card"><b>Idea central</b>
+<p>El CO₂ producido es el mismo, pero a menor presión ocupa más volumen (V ∝ 1/P). En La Paz la presión es cercana a 65 kPa, así que la masa crece más y más rápido que a nivel del mar, y llega antes al límite de resistencia del gluten.</p></div>
+<div class="card"><b>Parámetros supuestos</b>
+<ul><li>μmax = 1,5 h⁻¹, temperatura óptima 30 °C.</li><li>Ks = 1 g, β = 0,15 mol/h, γ = 45 g/mol.</li><li>φ = 0,4 (fracción de CO₂ retenida por el gluten).</li><li>V₀ = 0,9 L de masa; colapso cuando V/V₀ pasa de 3.</li></ul>
+<p class="sub">Son valores de modelado razonables. Para mayor exactitud deben calibrarse con mediciones experimentales.</p></div>
+<div class="card"><b>Métodos numéricos usados</b>
+<ul><li>Euler (orden 1), Heun (orden 2) y Runge-Kutta 4 (orden 4) para el sistema de EDO.</li><li>Bisección para hallar el tiempo en que V/V₀ alcanza un valor objetivo.</li><li>Interpolación lineal entre los puntos de la solución.</li></ul></div>
+</section>
+</main>
+
+<script>
+const $=id=>document.getElementById(id);
+const charts={};
+const css=v=>getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+const pres=h=>101325*Math.pow(1-2.25577e-5*h,5.25588);
+const fmt=(x,d=1)=>x==null?"—":x.toFixed(d).replace(".",",");
+function getP(h){
+  const alt=h==null?+$("alt").value:h, T=+$("T").value;
+  return {alt,P:pres(alt),T,mu:1.5*Math.exp(-Math.pow((T-30)/9,2)),Ks:1,beta:0.15,gamma:45,phi:0.4,V0:0.9,S0:+$("S0").value,y0:+$("y0").value/100};
+}
+function f(s,p){const lim=s[1]/(p.Ks+s[1]);const dn=p.beta*s[0]*lim;return [p.mu*s[0]*(1-s[0])*lim,-p.gamma*dn,dn];}
+const add=(a,b,k)=>a.map((v,i)=>v+k*b[i]);
+function step(s,p,dt,m){
+  let r;
+  if(m==="euler"){r=add(s,f(s,p),dt);}
+  else if(m==="heun"){const k1=f(s,p),k2=f(add(s,k1,dt),p);r=s.map((v,i)=>v+dt/2*(k1[i]+k2[i]));}
+  else{const k1=f(s,p),k2=f(add(s,k1,dt/2),p),k3=f(add(s,k2,dt/2),p),k4=f(add(s,k3,dt),p);r=s.map((v,i)=>v+dt/6*(k1[i]+2*k2[i]+2*k3[i]+k4[i]));}
+  r[1]=Math.max(0,r[1]);return r;
+}
+function ratio(p,n){return 1+p.phi*(n*8.314*(p.T+273.15)/p.P*1000)/p.V0;}
+function simulate(p,m,dtMin,tEnd){
+  const dt=dtMin/60,N=Math.round(tEnd/dt);let s=[p.y0,p.S0,0];
+  const o={dt,t:[0],y:[s[0]],S:[s[1]],R:[ratio(p,0)]};
+  for(let i=1;i<=N;i++){s=step(s,p,dt,m);o.t.push(i*dt);o.y.push(s[0]);o.S.push(s[1]);o.R.push(ratio(p,s[2]));}
+  return o;
+}
+function interp(o,t){const x=t/o.dt,i=Math.min(Math.floor(x),o.R.length-2),w=x-i;return o.R[i]*(1-w)+o.R[i+1]*w;}
+function timeTo(o,target){
+  const last=o.t[o.t.length-1];if(o.R[o.R.length-1]<target)return null;
+  let lo=0,hi=last,it=0;
+  while(hi-lo>1e-4){const mid=(lo+hi)/2;if(interp(o,mid)<target)lo=mid;else hi=mid;it++;}
+  return {t:(lo+hi)/2,it};
+}
+function mk(id,cfg){if(charts[id])charts[id].destroy();Chart.defaults.color=css("--muted");charts[id]=new Chart($(id),cfg);}
+function opts(xt,yt){return {responsive:true,maintainAspectRatio:false,animation:false,interaction:{mode:"nearest",intersect:false},
+ plugins:{legend:{labels:{boxWidth:12}}},
+ scales:{x:{type:"linear",title:{display:true,text:xt},grid:{color:css("--line")}},y:{title:{display:true,text:yt},grid:{color:css("--line")}}}};}
+const pts=(o,k)=>o.t.map((t,i)=>({x:t,y:o[k][i]})).filter((_,i)=>i%5===0);
+const hLine=(v,c,l)=>({label:l,data:[{x:0,y:v},{x:8,y:v}],borderColor:c,borderDash:[6,4],pointRadius:0,borderWidth:1.5});
+
+function update(){
+  const p=getP();
+  $("vAlt").textContent=p.alt+" m";$("vT").textContent=p.T+" °C";$("vS").textContent=fmt(p.S0)+" g";$("vY").textContent=(p.y0*100).toFixed(0)+" %";
+  const o=simulate(p,"rk4",1,8),d=timeTo(o,2),c=timeTo(o,3),Rf=o.R[o.R.length-1];
+  $("sP").textContent=fmt(p.P/1000)+" kPa";$("sD").textContent=d?fmt(d.t*60,0)+" min":"No llega";
+  $("sC").textContent=c?fmt(c.t*60,0)+" min":"No colapsa";$("sV").textContent="×"+fmt(Rf,2);
+  $("verd").textContent=!d?"La masa no llega a duplicar su volumen con estos parámetros. Aumenta el azúcar o la levadura."
+   :c?"Riesgo de sobre-fermentación: conviene hornear entre los "+fmt(d.t*60,0)+" y "+fmt(c.t*60,0)+" min. Después el gluten no resiste y la masa se cae."
+   :"La masa duplica su volumen a los "+fmt(d.t*60,0)+" min y no alcanza el límite de colapso en 8 h.";
+  mk("c1",{type:"line",data:{datasets:[{label:"V/V₀",data:pts(o,"R"),borderColor:css("--acc"),pointRadius:0,borderWidth:3},hLine(2,css("--acc2"),"Duplica (×2)"),hLine(3,css("--bad"),"Colapso (×3)")]},options:opts("Tiempo (h)","V/V₀")});
+  mk("c2",{type:"line",data:{datasets:[{label:"Levadura y",data:pts(o,"y"),borderColor:css("--acc2"),pointRadius:0,borderWidth:2.5},{label:"Azúcar S/S₀",data:o.t.map((t,i)=>({x:t,y:o.S[i]/p.S0})).filter((_,i)=>i%5===0),borderColor:css("--bad"),pointRadius:0,borderWidth:2.5}]},options:opts("Tiempo (h)","Fracción")});
+}
+const places=[["Nivel del mar",0],["Santa Cruz (aprox.)",416],["Cochabamba (aprox.)",2558],["La Paz (aprox.)",3640],["El Alto (aprox.)",4150]];
+function altitudes(){
+  const cols=["#8C99A8",css("--acc2"),css("--acc"),css("--bad"),"#5E7CE2"];
+  const ds=[],rows=[];
+  places.forEach(([n,h],i)=>{const p=getP(h),o=simulate(p,"rk4",1,8),d=timeTo(o,2),c=timeTo(o,3);
+    ds.push({label:n,data:pts(o,"R"),borderColor:cols[i],pointRadius:0,borderWidth:2.5});
+    rows.push("<tr><td>"+n+"</td><td>"+h+"</td><td>"+fmt(p.P/1000)+"</td><td>"+(d?fmt(d.t*60,0):"—")+"</td><td>"+(c?fmt(c.t*60,0):"—")+"</td></tr>");});
+  ds.push(hLine(2,css("--acc2"),"×2"),hLine(3,css("--bad"),"×3"));
+  mk("c3",{type:"line",data:{datasets:ds},options:opts("Tiempo (h)","V/V₀")});
+  $("tAlt").innerHTML="<tr><th>Lugar</th><th>h (m)</th><th>P (kPa)</th><th>t ×2 (min)</th><th>t ×3 (min)</th></tr>"+rows.join("");
+}
+function methods(){
+  const p=getP(),ref=simulate(p,"rk4",0.1,3),Rref=ref.R[ref.R.length-1];
+  const names={euler:"Euler",heun:"Heun (RK2)",rk4:"Runge-Kutta 4"},cols={euler:css("--bad"),heun:css("--acc"),rk4:css("--acc2")};
+  const ds=[{label:"Referencia",data:pts(ref,"R").filter((_,i)=>i%10===0),borderColor:css("--fg"),pointRadius:0,borderWidth:2,borderDash:[4,3]}];
+  for(const m in names){const o=simulate(p,m,30,3);ds.push({label:names[m]+" (30 min)",data:o.t.map((t,i)=>({x:t,y:o.R[i]})),borderColor:cols[m],pointRadius:3,borderWidth:2});}
+  mk("c4",{type:"line",data:{datasets:ds},options:opts("Tiempo (h)","V/V₀")});
+  const hs=[60,30,15,7.5,3.75];let html="<tr><th>Método</th><th>Paso (min)</th><th>Error</th><th>Orden p</th></tr>";
+  for(const m in names){let prev=null;hs.forEach(h=>{const o=simulate(p,m,h,3),e=Math.abs(o.R[o.R.length-1]-Rref);
+    html+="<tr><td>"+names[m]+"</td><td>"+fmt(h,2)+"</td><td>"+e.toExponential(2).replace(".",",")+"</td><td>"+(prev?fmt(Math.log2(prev/e),2):"—")+"</td></tr>";prev=e;});}
+  $("tErr").innerHTML=html;
+  const o=simulate(p,"rk4",1,8),d=timeTo(o,2);
+  $("bis").textContent=d?"Se busca t tal que V/V₀ = 2 en [0, 8 h]. La bisección converge en "+d.it+" iteraciones (tolerancia 10⁻⁴ h) y da t = "+fmt(d.t*60,1)+" min.":"Con estos parámetros V/V₀ no llega a 2 en 8 h, por lo que no hay raíz en el intervalo.";
+}
+const panels={sim:"sim",alt:"altp",met:"met",mod:"mod"};
+document.querySelectorAll("#tabs button").forEach(b=>b.onclick=()=>{
+  document.querySelectorAll("#tabs button").forEach(x=>x.classList.toggle("on",x===b));
+  for(const k in panels)$(panels[k]).classList.toggle("hide",k!==b.dataset.t);
+  if(b.dataset.t==="alt")altitudes();if(b.dataset.t==="met")methods();
+});
+["alt","T","S0","y0"].forEach(id=>$(id).addEventListener("input",()=>{update();if(!$("altp").classList.contains("hide"))altitudes();if(!$("met").classList.contains("hide"))methods();}));
+update();
+</script>
+</body>
+</html>
